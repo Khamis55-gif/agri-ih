@@ -870,4 +870,47 @@ sync();})();</script><template id="aihWheat-arabic"><h2 class="wheat-title">ال
  // Keep labels and entered values across language changes.
  window.addEventListener('aih:rendered',render);render();
 })();
+</script>
+<style id="aih-word-import-style">
+.aih-word-controls{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:.45rem 0}.aih-word-controls button{font-size:.87rem}.aih-word-status{font-size:.82rem;color:#405c4c;flex-basis:100%}.aih-word-preview{margin:.6rem 0;padding:.8rem;background:#f8faf8;border:1px solid #d8e2da;max-height:25rem;overflow:auto}.aih-doc-table-wrap{overflow-x:auto;margin:1rem 0}.aih-doc-table{width:100%;border-collapse:collapse;white-space:normal}.aih-doc-table th,.aih-doc-table td{border:1px solid #b9c9be;padding:.55rem;text-align:start;vertical-align:top;overflow-wrap:anywhere}.aih-doc-table th{background:#e6eee7;font-weight:bold}.aih-doc-text p{white-space:pre-wrap;margin:.7rem 0}.aih-doc-text h3,.aih-doc-text h4{margin:1rem 0 .5rem}
+</style>
+<script id="aih-word-import-v1">
+(function(){
+'use strict';
+const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main', M='http://schemas.openxmlformats.org/officeDocument/2006/math';
+const byId=id=>document.getElementById(id);
+const MAX=20*1024*1024, MAX_XML=16*1024*1024;
+function direct(n,name){return Array.from(n.children).filter(x=>x.namespaceURI===W&&x.localName===name)}
+function paraText(n){let out='';const walk=x=>{if(x.nodeType!==1)return;if((x.namespaceURI===W||x.namespaceURI===M)&&x.localName==='t'){out+=x.textContent;return}if(x.namespaceURI===W&&['tab','br','cr'].includes(x.localName)){out+=x.localName==='tab'?'\t':'\n';return}for(const c of x.children)walk(c)};walk(n);return out.trim()}
+function cellText(c){return direct(c,'p').map(paraText).filter(Boolean).join(' / ')}
+function escapeCell(s){return s.replace(/\\/g,'\\\\').replace(/\|/g,'\\|').replace(/\r?\n/g,' ')}
+function line(cells){return '| '+cells.map(escapeCell).join(' | ')+' |'}
+function parseCells(s){if(!s.startsWith('|')||!s.endsWith('|'))return null;const arr=[];let val='';for(let i=1;i<s.length-1;i++){const c=s[i];if(c==='\\'&&i+1<s.length-1){val+=s[++i];continue}if(c==='|'){arr.push(val.trim());val=''}else val+=c}arr.push(val.trim());return arr}
+function tableText(t){const rows=direct(t,'tr').map(r=>direct(r,'tc').map(cellText));if(!rows.length)return '';const cols=Math.max(...rows.map(r=>r.length));if(!cols||cols>100)return '';const normalized=rows.map(r=>Array.from({length:cols},(_,i)=>r[i]||''));return [line(normalized[0]),line(Array(cols).fill('---')),...normalized.slice(1).map(line)].join('\n')}
+async function readDocumentXml(file){
+ if(file.size>MAX)throw Error('File exceeds 20 MB');
+ const bytes=new Uint8Array(await file.arrayBuffer()), v=new DataView(bytes.buffer);let e=-1;
+ for(let i=bytes.length-22;i>=Math.max(0,bytes.length-65557);i--){if(v.getUint32(i,true)===0x06054b50&&i+22+v.getUint16(i+20,true)===bytes.length){e=i;break}}
+ if(e<0)throw Error('Invalid Word file');
+ const count=v.getUint16(e+10,true);let pos=v.getUint32(e+16,true);const decoder=new TextDecoder();
+ for(let i=0;i<count;i++){
+  if(pos+46>e||v.getUint32(pos,true)!==0x02014b50)throw Error('Invalid ZIP directory');
+  const flags=v.getUint16(pos+8,true), method=v.getUint16(pos+10,true), compressed=v.getUint32(pos+20,true),size=v.getUint32(pos+24,true),nl=v.getUint16(pos+28,true),xl=v.getUint16(pos+30,true),cl=v.getUint16(pos+32,true),offset=v.getUint32(pos+42,true);
+  if(pos+46+nl+xl+cl>e)throw Error('Invalid ZIP directory');const name=decoder.decode(bytes.subarray(pos+46,pos+46+nl));pos+=46+nl+xl+cl;
+  if(name!=='word/document.xml')continue;
+  if(flags&1||size>MAX_XML||offset+30>bytes.length||v.getUint32(offset,true)!==0x04034b50)throw Error('Unsupported Word document');
+  const start=offset+30+v.getUint16(offset+26,true)+v.getUint16(offset+28,true);if(start+compressed>bytes.length)throw Error('Invalid Word file');
+  let raw=bytes.subarray(start,start+compressed);if(method===0){if(raw.length!==size)throw Error('Invalid Word file');return decoder.decode(raw)}
+  if(method!==8||typeof DecompressionStream!=='function')throw Error('Please use an updated Chrome or Edge browser');
+  const reader=new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();let total=0;const chunks=[];while(true){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>MAX_XML){await reader.cancel();throw Error('Word text exceeds limit')}chunks.push(value)}if(total!==size)throw Error('Invalid Word file');return new TextDecoder().decode(await new Blob(chunks).arrayBuffer());
+ }
+ throw Error('Word document text not found');
+}
+async function convert(file){const xml=await readDocumentXml(file);if(/<!DOCTYPE|<!ENTITY/i.test(xml))throw Error('Invalid Word XML');const doc=new DOMParser().parseFromString(xml,'application/xml');if(doc.getElementsByTagName('parsererror').length)throw Error('Invalid Word XML');const b=doc.getElementsByTagNameNS(W,'body')[0];if(!b)throw Error('Word document text not found');const blocks=[];for(const n of b.children){if(n.namespaceURI!==W)continue;if(n.localName==='tbl'){const t=tableText(n);if(t)blocks.push(t)}else if(n.localName==='p'){const t=paraText(n);if(!t)continue;const pPr=direct(n,'pPr')[0],s=pPr&&direct(pPr,'pStyle')[0],style=s?s.getAttributeNS(W,'val'):'';blocks.push(/^(Title|Heading1)$/i.test(style)?'## '+t:/^Heading[2-9]$/i.test(style)?'### '+t:t)}}return blocks.join('\n\n')}
+function renderText(target,content,en){const box=document.createElement('div');box.className='aih-doc-text';box.dir=en?'ltr':'rtl';const lines=String(content||'').split(/\r?\n/);for(let i=0;i<lines.length;){const row=parseCells(lines[i].trim()),sep=i+1<lines.length?parseCells(lines[i+1].trim()):null;if(row&&sep&&row.length===sep.length&&sep.every(c=>/^:?-{3,}:?$/.test(c))){const wrap=document.createElement('div');wrap.className='aih-doc-table-wrap';const t=document.createElement('table');t.className='aih-doc-table';t.dir=en?'ltr':'rtl';const head=t.createTHead().insertRow();for(const c of row){const x=document.createElement('th');x.scope='col';x.textContent=c;head.append(x)}const tb=t.createTBody();i+=2;while(i<lines.length){const cells=parseCells(lines[i].trim());if(!cells||cells.length!==row.length)break;const r=tb.insertRow();for(const c of cells)r.insertCell().textContent=c;i++}wrap.append(t);box.append(wrap);continue}const line=lines[i++];if(!line.trim())continue;const heading=/^(#{2,3})\s+(.+)$/.exec(line);const p=document.createElement(heading?(heading[1].length===2?'h3':'h4'):'p');p.textContent=heading?heading[2]:line;box.append(p)}target.append(box)}
+function install(suffix,en){const field=byId('aihBody'+suffix);if(!field)return;const controls=document.createElement('div');controls.className='aih-word-controls';controls.dir=en?'ltr':'rtl';const button=document.createElement('button');button.type='button';button.className='btn outline';button.textContent=en?'Import text and tables from Word (.docx)':'استيراد نص وجداول من Word (.docx)';const input=document.createElement('input');input.type='file';input.accept='.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document';input.hidden=true;const preview=document.createElement('button');preview.type='button';preview.className='btn outline';preview.textContent=en?'Preview text and tables':'معاينة النص والجداول';const status=document.createElement('div');status.className='aih-word-status';status.setAttribute('role','status');const result=document.createElement('div');result.className='aih-word-preview';result.hidden=true;controls.append(button,preview,input,status);field.before(controls);field.after(result);button.onclick=()=>{if(window.AIHCloud?.admin)input.click()};preview.onclick=()=>{result.hidden=!result.hidden;if(!result.hidden){result.replaceChildren();renderText(result,field.value,en)}};input.onchange=async()=>{const f=input.files[0];input.value='';if(!f||!window.AIHCloud?.admin)return;if(field.value.trim()&&!confirm(en?'Replace the current article text?':'هل تريد استبدال نص المقال الحالي؟'))return;button.disabled=true;status.textContent=en?'Importing…':'جارٍ الاستيراد…';try{const content=await convert(f);if(!content.trim())throw Error('No text found');field.value=content;field.dispatchEvent(new Event('input',{bubbles:true}));result.hidden=false;result.replaceChildren();renderText(result,content,en);status.textContent=en?'Imported. Review the preview before saving.':'تم الاستيراد. راجع المعاينة قبل حفظ المقال.'}catch(e){status.textContent=(en?'Could not import: ':'تعذر استيراد الملف: ')+e.message}finally{button.disabled=false}};
+}
+install('Ar',false);install('En',true);
+const previous=window.showAIHArticle;if(typeof previous==='function')window.showAIHArticle=function(t,content,refs,en,videoId){previous.apply(this,arguments);if(typeof content==='string'&&/(?:^|\n)\|[^\n]+\|\r?\n\|[^\n]*---/.test(content)){const container=byId('aihReaderBody'),first=container?.firstElementChild;if(first){const rendered=document.createElement('div');renderText(rendered,content,en);first.replaceWith(rendered)}}};
+})();
 </script></body></html>
