@@ -937,4 +937,42 @@ function install(suffix,en){const field=byId('aihBody'+suffix);if(!field)return;
 install('Ar',false);install('En',true);
 const previous=window.showAIHArticle;if(typeof previous==='function')window.showAIHArticle=function(t,content,refs,en,videoId){previous.apply(this,arguments);if(typeof content==='string'&&/(?:^|\n)\|[^\n]+\|\r?\n\|[^\n]*---/.test(content)){const container=byId('aihReaderBody'),first=container?.firstElementChild;if(first){const rendered=document.createElement('div');renderText(rendered,content,en);first.replaceWith(rendered)}}};
 })();
-</script></body></html>
+</script><script id="aih-establishment-article">(function () {
+  const versions = {"ar":{"title":"بعد البذار، كيف نقيّم نجاح تأسيس حقل الحنطة والشعير؟","author":"دكتور ناقد التميمي","button":"اقرأ المقال","sources":"المراجع والقراءة ذات الصلة","summary":"دليل حقلي لقياس عدد النباتات في المتر المربع وفحص البقع ضعيفة البزوغ.","body":"قد يبدو الحقل أخضر من الطريق، لكن الجولة داخله قد تكشف صفوفاً متقطعة أو بقعاً قليلة الكثافة. يبدأ تقييم نجاح البذار بسؤالين: كم نباتاً بزغ في المتر المربع؟ وهل تتوزع النباتات بانتظام؟\n\nكيف نقيس الكثافة؟\nبعد اكتمال البزوغ، استخدم إطاراً أبعاده 50 × 50 سم، أي ربع متر مربع. ضع الإطار قطرياً على خطوط البذار، وعدّ النباتات داخله في عشرة مواضع ممثّلة للحقل. اضرب متوسط العدّ في أربعة. وإذا بدأ التفريع، تحقّق من قاعدة النبات لتمييز النبات الواحد عن أفرعه.\n\nمثال من حقل حنطة\nمتوسط 60 نباتاً داخل الإطار يعادل 240 نباتاً/م²، أو نحو 600 ألف نبات في الدونم العراقي إذا كانت العينات ممثّلة له. تُقارن الكثافة بالهدف الملائم للمحصول والصنف وظروف الحقل.\n\nماذا يخبرنا توزيع النباتات؟\nإذا سجلنا 80 و40 نباتاً في إطارين متماثلين، فالكثافة في الموقعين هي 320 و160 نباتاً/م². متوسطهما 240 نباتاً/م²، لكنه يخفي تفاوتاً مهماً. سجّل قراءة كل موقع في سجل المزرعة.\n\nما الذي نفحصه عند ضعف البزوغ؟\nقارن البقعة الضعيفة بأخرى جيدة. إذا تكرّر الفراغ على امتداد خط البذار، افحص انتظام نزول البذور وعمقها. وفي المنخفضات أو البقع الجافة، افحص رطوبة التربة وآثار تجمع الماء. يمكن كشف بعض البذور برفق للتحقق من موضعها وحالتها. انتبه أيضاً إلى القشرة السطحية وملامسة البذور للتربة.\n\nإذا أظهرت الصورة الفضائية تفاوتاً واضحاً، استخدمها لاختيار مواقع الفحص وثبّت الملاحظة بالعدّ الحقلي. ويمكن العودة إلى هذه المواقع لاحقاً لقياس مكوّنات الغلّة ومقارنتها بنتائج التأسيس المبكر.","related":"العدد الخامس من «ابتكار الأسبوع»"},"en":{"title":"After sowing, how do we assess wheat and barley establishment?","author":"Dr. Nakd Altameemi","button":"Read article","sources":"References and related reading","summary":"A field guide to counting plants per square metre and inspecting patches with poor emergence.","body":"A cereal field may look green from the road while a walk reveals gaps in rows and thin patches. Assess establishment by asking how many plants emerged per square metre and how evenly they are distributed.\n\nMeasure plant density\nOnce emergence is complete, count plants in a 50 × 50 cm frame at ten representative locations. In drilled crops, place the frame diagonally across the rows. Multiply the average count by four. If tillering has started, check the plant base to distinguish plants from tillers.\n\nWorked example\nAn average of 60 plants per frame equals 240 plants/m², or about 600,000 plants per Iraqi dunam if the samples are representative. Compare density with a target suited to the crop, cultivar and field conditions.\n\nCheck how plants are distributed\nCounts of 80 and 40 in two frames equal 320 and 160 plants/m². The average of 240 plants/m² obscures the difference. Record each count and its location in the farm log.\n\nInvestigate poor emergence\nCompare the weak patch with a nearby well-established area. Repeated gaps along a row warrant a check of seed delivery and depth. In low spots or dry patches, check soil moisture and signs of ponding. Carefully uncover a few seeds to check their position and condition. Look for surface crusting and poor seed–soil contact.\n\nSatellite imagery can help select inspection points when variation is visible. Confirm observations by counting plants in the field and revisit the same areas later to assess yield components.","related":"Innovation of the Week, Issue 5"}};
+  function render() {
+    const grid = document.getElementById('aihProductionArticles');
+    const existing = document.getElementById('aihEstablishmentCard');
+    if (!grid) return;
+    if (!window.AIHCloud?.user) { existing?.remove(); return; }
+    const en = document.documentElement.lang === 'en';
+    const copy = versions[en ? 'en' : 'ar'];
+    if (existing?.dataset.lang === document.documentElement.lang) return;
+    existing?.remove();
+    const card = document.createElement('article');
+    card.id = 'aihEstablishmentCard'; card.className = 'card'; card.dataset.lang = document.documentElement.lang;
+    for (const [tag, text] of [['h3', copy.title], ['p', copy.author], ['p', copy.summary]]) {
+      const element = document.createElement(tag); element.textContent = text; card.append(element);
+    }
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'btn outline'; button.textContent = copy.button;
+    button.addEventListener('click', () => {
+      if (!window.AIHCloud?.user) return;
+      window.showAIHArticle(copy.title, copy.body, '', en);
+      const reader = document.getElementById('aihReaderBody');
+      const heading = document.createElement('h3'); heading.textContent = copy.sources; reader.append(heading);
+      for (const [label, url] of [
+        ['AHDB', 'https://ahdb.org.uk/knowledge-library/how-to-measure-cereal-plant-populations-nitrogen-uptake-and-dry-matter'],
+        ['GRDC', 'https://grdc.com.au/__data/assets/pdf_file/0033/246678/GRDC-GrowNotes-Barley-Western.pdf#page=55'],
+        [copy.related, 'https://agri-ih.org/#latest']
+      ]) {
+        const row = document.createElement('p'); const link = document.createElement('a');
+        link.textContent = label; link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+        row.append(link); reader.append(row);
+      }
+    });
+    card.append(button); grid.prepend(card);
+  }
+  for (const event of ['aih-auth-change', 'aih:rendered']) window.addEventListener(event, render);
+  new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+  render();
+})();</script></body></html>
